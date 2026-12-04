@@ -47,6 +47,7 @@ export async function PATCH(request: Request, { params }: Context) {
     content?: string;
     subjectId?: string;
     dueAt?: Date;
+    archivedAt?: Date | null;
   } = {};
 
   if (validated.data.title !== undefined) data.title = validated.data.title;
@@ -57,6 +58,10 @@ export async function PATCH(request: Request, { params }: Context) {
     const date = parseDate(validated.data.dueAt);
     if (!date) return NextResponse.json({ error: "Невалиден срок." }, { status: 400 });
     data.dueAt = date;
+  }
+
+  if (validated.data.archived !== undefined) {
+    data.archivedAt = validated.data.archived ? new Date() : null;
   }
 
   try {

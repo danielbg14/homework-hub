@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import Link from "next/link";
 import { LockKeyhole, Mail, ArrowRight, LoaderCircle } from "lucide-react";
+import { clearBgValidity, setBgValidity } from "@/lib/form-validation";
+
 export function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -44,7 +46,16 @@ export function AdminLogin() {
             autoComplete="username"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              clearBgValidity(e);
+              setEmail(e.target.value);
+            }}
+            onInvalid={(e) =>
+              setBgValidity(e, {
+                valueMissing: "Моля, въведете имейл адрес.",
+                typeMismatch: "Моля, въведете валиден имейл адрес.",
+              })
+            }
             placeholder="admin@school.bg"
           />
         </div>
@@ -58,7 +69,15 @@ export function AdminLogin() {
             autoComplete="current-password"
             required
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              clearBgValidity(e);
+              setPassword(e.target.value);
+            }}
+            onInvalid={(e) =>
+              setBgValidity(e, {
+                valueMissing: "Моля, въведете парола.",
+              })
+            }
             placeholder="Въведете паролата"
           />
         </div>

@@ -3,7 +3,7 @@
 
 # ==========================================
 # TETRADKA — SECURITY AUDIT
-# Read-only database checks
+# Static project / dependency / build checks
 # ==========================================
 
 set -uo pipefail
@@ -66,7 +66,7 @@ log "Project: $ROOT_DIR"
 
 section "PROJECT STRUCTURE"
 
-for file in package.json package-lock.json \
+for file in package.json pnpm-lock.yaml \
     next.config.ts .gitignore .env.example \
     prisma/schema.prisma prisma7.config.ts; do
 
@@ -107,6 +107,7 @@ if grep -RIlE \
     --exclude-dir=.git \
     --exclude-dir=generated \
     --exclude='.env*' \
+    --exclude='pnpm-lock.yaml' \
     --exclude='package-lock.json' \
     'dangerouslySetInnerHTML|eval\(|new Function\(' \
     app components lib prisma 2>/dev/null; then
@@ -115,13 +116,19 @@ else
     pass "No common dangerous code patterns detected"
 fi
 
+if grep -Fq '"packageManager": "pnpm@' package.json 2>/dev/null; then
+    pass "packageManager pins pnpm"
+else
+    warn "packageManager pnpm pin missing from package.json"
+fi
+
 # ------------------------------------------
 # 3. Dependencies
 # ------------------------------------------
 
 section "DEPENDENCY AUDIT"
 
-run_check "npm audit" npm audit
+run_check "pnpm audit" pnpm audit
 
 # ------------------------------------------
 # 4. Static analysis
@@ -129,8 +136,9 @@ run_check "npm audit" npm audit
 
 section "CODE QUALITY"
 
-run_check "ESLint" npm run lint
-run_check "TypeScript" npx tsc --noEmit
+run_check "ESLint" pnpm lint
+run_check "TypeScript" pnpm exec tsc --noEmit
+run_check "Unit tests" pnpm test
 
 # ------------------------------------------
 # 5. API security indicators
@@ -142,11 +150,18 @@ API_DIR="app/api"
 
 if [[ -d "$API_DIR" ]]; then
 
-    if grep -Rql 'getSession\|requireAdmin\|getCurrentUser' \
+    if grep -Rql 'isAdminRequest\|requireAdmin\|getSession\|getCurrentUser' \
         "$API_DIR" 2>/dev/null; then
         pass "Authentication-related checks found in API"
     else
         warn "No recognized authentication checks found"
+    fi
+
+    if grep -Rql 'verifyRequestOrigin' \
+        "$API_DIR" 2>/dev/null; then
+        pass "Request origin checks found"
+    else
+        warn "No request origin checks found"
     fi
 
     if grep -Rql 'readJsonObject\|request.json' \
@@ -224,7 +239,7 @@ fi
 
 section "PRODUCTION BUILD"
 
-run_check "Next.js production build" npm run build
+run_check "Next.js production build" pnpm build
 
 # ------------------------------------------
 # 9. Final report

@@ -197,6 +197,7 @@ export const homeworkUpdateSchema = z.object({
   content: z.string().trim().min(1, "Съдържанието е задължително.").max(10000, "Съдържанието може да е най-много 10 000 символа.").optional(),
   subjectId: z.string().trim().min(1, "Изберете предмет.").max(191, "Невалиден предмет.").optional(),
   dueAt: z.string().min(1, "Крайният срок е задължителен.").optional(),
+  archived: z.boolean().optional(),
 }).strict().refine((data) => Object.keys(data).length > 0, "Няма подадени промени.");
 
 export const subjectCreateSchema = z.object({

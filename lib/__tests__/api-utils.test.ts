@@ -1,11 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   homeworkCreateSchema,
   homeworkUpdateSchema,
   parseDate,
   subjectCreateSchema,
   subjectUpdateSchema,
+  verifyRequestOrigin,
 } from "../api-utils";
+
+const originalAuthUrl = process.env.BETTER_AUTH_URL;
+
+afterEach(() => {
+  if (originalAuthUrl === undefined) {
+    delete process.env.BETTER_AUTH_URL;
+  } else {
+    process.env.BETTER_AUTH_URL = originalAuthUrl;
+  }
+});
 
 describe("parseDate", () => {
   it("parses Sofia datetime-local values with the correct UTC offset", () => {
@@ -47,9 +58,55 @@ describe("request schemas", () => {
     expect(homeworkUpdateSchema.safeParse({}).success).toBe(false);
   });
 
-  it("accepts subject names but rejects custom colors", () => {
+  it("accepts archive toggles on homework updates", () => {
+    expect(homeworkUpdateSchema.safeParse({ archived: true }).success).toBe(true);
+    expect(homeworkUpdateSchema.safeParse({ archived: false }).success).toBe(true);
+  });
+
+  it("accepts subject names but rejects unknown fields", () => {
     expect(subjectCreateSchema.safeParse({ name: "Математика" }).success).toBe(true);
     expect(subjectCreateSchema.safeParse({ name: "Математика", color: "#123ABC" }).success).toBe(false);
-    expect(subjectUpdateSchema.safeParse({ name: "Биология", color: "#123ABC" }).success).toBe(false);
+    expect(subjectUpdateSchema.safeParse({ name: "Биология", extra: true }).success).toBe(false);
+  });
+});
+
+describe("verifyRequestOrigin", () => {
+  it("rejects requests without a trusted URL or origin", async () => {
+    delete process.env.BETTER_AUTH_URL;
+    const missingTrusted = verifyRequestOrigin(
+      new Request("http://localhost:3000/api/homeworks", {
+        method: "POST",
+        headers: { origin: "http://localhost:3000" },
+      })
+    );
+    expect(missingTrusted?.status).toBe(403);
+
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+    const missingOrigin = verifyRequestOrigin(
+      new Request("http://localhost:3000/api/homeworks", { method: "POST" })
+    );
+    expect(missingOrigin?.status).toBe(403);
+  });
+
+  it("rejects mismatched origins", () => {
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+    const response = verifyRequestOrigin(
+      new Request("http://localhost:3000/api/homeworks", {
+        method: "POST",
+        headers: { origin: "https://evil.example" },
+      })
+    );
+    expect(response?.status).toBe(403);
+  });
+
+  it("allows matching trusted origins", () => {
+    process.env.BETTER_AUTH_URL = "http://localhost:3000";
+    const response = verifyRequestOrigin(
+      new Request("http://localhost:3000/api/homeworks", {
+        method: "POST",
+        headers: { origin: "http://localhost:3000" },
+      })
+    );
+    expect(response).toBeNull();
   });
 });

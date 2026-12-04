@@ -12,72 +12,12 @@ import {
   AlertCircle,
   CheckCircle2,
   Check,
-  Calculator,
-  Languages,
-  FlaskConical,
-  Globe,
-  Landmark,
-  Atom,
-  Music,
-  Palette,
-  Dumbbell,
-  Monitor,
-  Leaf,
-  Microscope,
 } from "lucide-react";
 
-import type { LucideIcon } from "lucide-react";
-
-type Subject = {
-  id: string;
-  name: string;
-  color: string;
-};
-
-type Homework = {
-  id: string;
-  title: string;
-  content: string;
-  dueAt: string;
-  subject: Subject;
-  createdAt: string;
-};
+import { getSubjectIcon } from "@/lib/subject-icons";
+import type { Homework } from "@/lib/types";
 
 type Filter = "all" | "today" | "upcoming" | "overdue";
-
-function getSubjectIcon(subjectName: string): LucideIcon {
-  const name = subjectName.toLowerCase();
-
-  if (name.includes("математ")) return Calculator;
-
-  if (
-    name.includes("българ") ||
-    name.includes("литератур") ||
-    name.includes("език") ||
-    name.includes("англий") ||
-    name.includes("немски") ||
-    name.includes("френски")
-  ) {
-    return Languages;
-  }
-
-  if (name.includes("истор")) return Landmark;
-  if (name.includes("географ")) return Globe;
-  if (name.includes("биолог")) return Leaf;
-  if (name.includes("хими")) return FlaskConical;
-  if (name.includes("физик")) return Atom;
-  if (name.includes("информ")) return Monitor;
-  if (name.includes("компют")) return Monitor;
-  if (name.includes("програми")) return Monitor;
-  if (name.includes("музик")) return Music;
-  if (name.includes("изобраз")) return Palette;
-  if (name.includes("рисув")) return Palette;
-  if (name.includes("спорт")) return Dumbbell;
-  if (name.includes("физичес")) return Dumbbell;
-  if (name.includes("природ")) return Microscope;
-
-  return BookOpen;
-}
 
 function statusOf(date: string) {
   const now = new Date();
@@ -113,50 +53,44 @@ function remaining(value: string) {
   return "По-малко от час";
 }
 
-const pageVariants = {
-  hidden: { opacity: 0, y: 12 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.55,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  },
-};
-
-const sectionVariants = {
-  hidden: { opacity: 0, y: 16 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.5,
-      ease: [0.22, 1, 0.36, 1] as const,
-    },
-  },
-};
-
 export function HomeworkBoard() {
   const [items, setItems] = useState<Homework[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
   const [subject, setSubject] = useState("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [subjectOpen, setSubjectOpen] = useState(false);
-  const [, setClock] = useState(0);
+  const [clock, setClock] = useState(0);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     fetch("/api/homeworks")
       .then((response) => {
         if (!response.ok) throw new Error("Неуспешно зареждане");
         return response.json();
       })
-      .then(setItems)
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (cancelled) return;
+        if (!Array.isArray(data)) throw new Error("Невалидни данни");
+        setItems(data);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setItems([]);
+        setLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -215,7 +149,7 @@ export function HomeworkBoard() {
       overdue: items.filter((item) => statusOf(item.dueAt) === "overdue")
         .length,
     }),
-    [items]
+    [items, clock]
   );
 
   const filtered = items.filter((item) => {
@@ -240,8 +174,8 @@ export function HomeworkBoard() {
   });
 
   return (
-    <motion.div className="board-wrap" variants={pageVariants} initial="hidden" animate="visible">
-      <motion.section className="welcome-card" variants={sectionVariants}>
+    <div className="board-wrap">
+      <section className="welcome-card">
         <div className="welcome-copy">
           <span className="eyebrow">
             <Sparkles size={14} /> ТВОЕТО МЯСТО ЗА УЧЕНЕ
@@ -269,9 +203,9 @@ export function HomeworkBoard() {
           </div>
           <span className="scribble">✳</span>
         </div>
-      </motion.section>
+      </section>
 
-      <motion.div className="section-heading" variants={sectionVariants}>
+      <div className="section-heading">
         <div>
           <span className="eyebrow">ТВОЯТ УЧЕБЕН ПЛАН</span>
           <h2>
@@ -283,9 +217,9 @@ export function HomeworkBoard() {
           <BookOpen size={15} />
           {items.length} {items.length === 1 ? "задача" : "задачи"}
         </div>
-      </motion.div>
+      </div>
 
-      <motion.div className="filter-row" variants={sectionVariants}>
+      <div className="filter-row">
         <div className="tabs">
           {(
             [
@@ -338,7 +272,6 @@ export function HomeworkBoard() {
                         <Icon
                           size={16}
                           className="subject-dropdown-icon"
-                          style={{ color: selectedSubject.color }}
                         />
                       );
                     })()}
@@ -415,7 +348,6 @@ export function HomeworkBoard() {
                           <Icon
                             size={16}
                             className="subject-dropdown-icon"
-                            style={{ color: item.color }}
                           />
                         );
                       })()}
@@ -432,12 +364,22 @@ export function HomeworkBoard() {
             </AnimatePresence>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {loading ? (
         <div className="empty-state">
           <div className="loader" />
           <p>Подреждаме домашните...</p>
+        </div>
+      ) : loadError ? (
+        <div className="empty-state">
+          <div className="empty-icon">
+            <AlertCircle size={25} />
+          </div>
+
+          <h3>Не успяхме да заредим домашните</h3>
+
+          <p>Провери връзката и опресни страницата.</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="empty-state">
@@ -459,7 +401,7 @@ export function HomeworkBoard() {
         </div>
       ) : (
         <motion.div layout className="homework-grid">
-          <AnimatePresence>
+          <AnimatePresence mode="popLayout">
             {filtered.map((item, index) => {
               const status = statusOf(item.dueAt);
 
@@ -467,30 +409,22 @@ export function HomeworkBoard() {
                 <motion.article
                   layout
                   key={item.id}
-                  initial={{ opacity: 0, y: 14 }}
+                  initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.97 }}
-                  transition={{ delay: index * 0.035 }}
+                  transition={{
+                    duration: 0.34,
+                    delay: Math.min(index, 7) * 0.05,
+                    ease: [0.2, 0.7, 0.2, 1],
+                  }}
                   className={`homework-card ${status}`}
                 >
                   <div className="card-top">
-                    <span
-                      className="subject-tag"
-                      style={
-                        {
-                          "--subject-color": item.subject.color,
-                        } as React.CSSProperties
-                      }
-                    >
+                    <span className="subject-tag">
                       {(() => {
                         const Icon = getSubjectIcon(item.subject.name);
 
-                        return (
-                          <Icon
-                            size={14}
-                            style={{ color: item.subject.color }}
-                          />
-                        );
+                        return <Icon size={14} className="subject-tag-icon" />;
                       })()}
                       {item.subject.name}
                     </span>
@@ -535,11 +469,11 @@ export function HomeworkBoard() {
         </motion.div>
       )}
 
-      <motion.footer className="board-footer" initial={{ opacity: 0}} animate={{ opacity: 1 }} transition={{ duration: 0.6, delay: 0.4 }}>
+      <footer className="board-footer">
         <span>Създадено с грижа за ученето</span>
         <span>✳</span>
         <span>{process.env.NEXT_PUBLIC_SCHOOL_NAME || "Училищен дневник"}</span>
-      </motion.footer>
-    </motion.div>
+      </footer>
+    </div>
   );
 }

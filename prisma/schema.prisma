@@ -72,21 +72,37 @@ model Verification {
 model Subject {
   id        String     @id @default(cuid())
   name      String     @unique
-  color     String     @default("#9B8A70")
   createdAt DateTime   @default(now())
   homeworks Homework[]
 }
 
 model Homework {
-  id        String   @id @default(cuid())
-  title     String
-  content   String   @db.Text
-  dueAt     DateTime
-  subjectId String
-  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String    @id @default(cuid())
+  title      String
+  content    String    @db.Text
+  dueAt      DateTime
+  subjectId  String
+  subject    Subject   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([dueAt])
   @@index([subjectId])
+  @@index([archivedAt])
+}
+
+/// Audit trail for password changes. Never stores password values.
+model PasswordChangeLog {
+  id        String   @id @default(cuid())
+  userId    String
+  email     String
+  name      String?
+  ipAddress String?
+  userAgent String?
+  changedAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([changedAt])
+  @@map("password_change_log")
 }

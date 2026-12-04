@@ -2,9 +2,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, FormEvent } from "react";
+import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { authClient } from "@/lib/auth-client";
 import {
   Plus,
@@ -19,43 +20,33 @@ import {
   X,
   ChevronDown,
   Check,
-  Calculator,
-  Languages,
-  FlaskConical,
-  Globe,
-  Landmark,
-  Atom,
-  Music,
-  Palette,
-  Dumbbell,
-  Monitor,
-  Leaf,
-  Microscope,
+  Archive,
+  ArchiveRestore,
+  KeyRound,
+  LockKeyhole,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import Link from "next/link";
-
-import type { LucideIcon } from "lucide-react";
-
-type Subject = {
-  id: string;
-  name: string;
-  color: string;
-};
-
-type Homework = {
-  id: string;
-  title: string;
-  content: string;
-  dueAt: string;
-  subject: Subject;
-};
+import { DeadlinePicker } from "@/components/deadline-picker";
+import {
+  clearBgValidity,
+  setBgValidity,
+  syncBgPasswordValidity,
+} from "@/lib/form-validation";
+import { getSubjectIcon } from "@/lib/subject-icons";
+import type { Homework, Subject } from "@/lib/types";
 
 type Notice = {
   id: number;
   type: "error" | "success";
   message: string;
 };
+
+type ListTab = "active" | "archived";
+
+const ADMIN_PAGE_SIZE = 10;
 
 function getErrorMessage(data: unknown, fallback: string) {
   if (
@@ -86,49 +77,6 @@ function formatSofiaLocal(value: Date | string) {
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
-function getSubjectIcon(subjectName: string): LucideIcon {
-  const name = subjectName.toLowerCase();
-
-  if (name.includes("математ")) return Calculator;
-
-  if (
-    name.includes("българ") ||
-    name.includes("литератур") ||
-    name.includes("език") ||
-    name.includes("англий") ||
-    name.includes("немски") ||
-    name.includes("френски")
-  ) return Languages;
-
-  if (name.includes("истор")) return Landmark;
-  if (name.includes("географ")) return Globe;
-  if (name.includes("биолог")) return Leaf;
-  if (name.includes("хими")) return FlaskConical;
-  if (name.includes("физик")) return Atom;
-
-  if (
-    name.includes("информ") ||
-    name.includes("компют") ||
-    name.includes("програми")
-  ) return Monitor;
-
-  if (name.includes("музик")) return Music;
-
-  if (
-    name.includes("изобраз") ||
-    name.includes("рисув")
-  ) return Palette;
-
-  if (
-    name.includes("спорт") ||
-    name.includes("физичес")
-  ) return Dumbbell;
-
-  if (name.includes("природ")) return Microscope;
-
-  return BookOpen;
-}
-
 export function AdminDashboard() {
   const [items, setItems] = useState<Homework[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -143,6 +91,13 @@ export function AdminDashboard() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listTab, setListTab] = useState<ListTab>("active");
+  const [listPage, setListPage] = useState(1);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
 
   const [subjectOpen, setSubjectOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -168,10 +123,20 @@ export function AdminDashboard() {
     (subject) => subject.id === subjectId
   );
 
+  const activeItems = items.filter((item) => !item.archivedAt);
+  const archivedItems = items.filter((item) => Boolean(item.archivedAt));
+  const visibleItems = listTab === "active" ? activeItems : archivedItems;
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / ADMIN_PAGE_SIZE));
+  const currentPage = Math.min(listPage, totalPages);
+  const pagedItems = visibleItems.slice(
+    (currentPage - 1) * ADMIN_PAGE_SIZE,
+    currentPage * ADMIN_PAGE_SIZE
+  );
+
   const load = useCallback(async () => {
     try {
       const [homeworksResponse, subjectsResponse] = await Promise.all([
-        fetch("/api/homeworks"),
+        fetch("/api/homeworks?scope=admin"),
         fetch("/api/subjects"),
       ]);
 
@@ -389,6 +354,103 @@ export function AdminDashboard() {
     }
   }
 
+  async function setArchived(id: string, archived: boolean) {
+    try {
+      const response = await fetch(`/api/homeworks/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived }),
+      });
+      const data: unknown = await response.json();
+
+      if (!response.ok) {
+        notify(
+          "error",
+          getErrorMessage(
+            data,
+            archived
+              ? "Не успяхме да архивираме домашната."
+              : "Не успяхме да възстановим домашната."
+          )
+        );
+        return;
+      }
+
+      if (await load()) {
+        notify(
+          "success",
+          archived
+            ? "Домашната е архивирана."
+            : "Домашната е възстановена."
+        );
+      }
+    } catch {
+      notify("error", "Възникна проблем при обновяването. Опитайте отново.");
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (newPassword !== confirmPassword) {
+      notify("error", "Новата парола и потвърждението не съвпадат.");
+      return;
+    }
+
+    if (newPassword.length < 12) {
+      notify("error", "Новата парола трябва да е поне 12 символа.");
+      return;
+    }
+
+    setPasswordBusy(true);
+
+    try {
+      const response = await fetch("/api/admin/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data: unknown = await response.json();
+
+      if (!response.ok) {
+        notify(
+          "error",
+          getErrorMessage(
+            data,
+            "Не успяхме да сменим паролата. Проверете текущата парола."
+          )
+        );
+        return;
+      }
+
+      const auditLogged =
+        typeof data === "object" &&
+        data !== null &&
+        "auditLogged" in data &&
+        data.auditLogged === false
+          ? false
+          : true;
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordOpen(false);
+      notify(
+        auditLogged ? "success" : "error",
+        auditLogged
+          ? "Паролата е сменена успешно."
+          : getErrorMessage(
+              data,
+              "Паролата е сменена, но записът в дневника не успя."
+            )
+      );
+    } catch {
+      notify("error", "Възникна проблем при смяната на паролата.");
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
   async function logout() {
     try {
       await authClient.signOut();
@@ -439,12 +501,132 @@ export function AdminDashboard() {
 
         <div className="admin-actions">
           <span className="admin-label">АДМИНИСТРАТОР</span>
+          <button
+            type="button"
+            className="password-toggle-button"
+            onClick={() => setPasswordOpen((open) => !open)}
+            aria-expanded={passwordOpen}
+          >
+            <KeyRound size={15} />
+            Парола
+          </button>
           <button className="logout-button" onClick={logout}>
             <LogOut size={15} />
             Изход
           </button>
         </div>
       </header>
+
+      <AnimatePresence initial={false}>
+        {passwordOpen && (
+          <motion.div
+            key="admin-password-panel"
+            className="admin-password-panel"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}
+          >
+            <motion.form
+              className="admin-password-form"
+              onSubmit={changePassword}
+              initial={{ y: -10 }}
+              animate={{ y: 0 }}
+              exit={{ y: -8 }}
+              transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}
+            >
+              <label className="field-label">
+                Текуща парола
+                <div className="input-wrap">
+                  <LockKeyhole size={17} />
+                  <input
+                    type="password"
+                    required
+                    minLength={12}
+                    autoComplete="current-password"
+                    placeholder="Текуща парола"
+                    value={currentPassword}
+                    onChange={(event) => {
+                      setCurrentPassword(event.target.value);
+                      syncBgPasswordValidity(event, {
+                        valueMissing: "Моля, въведете текущата парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      });
+                    }}
+                    onInvalid={(event) =>
+                      setBgValidity(event, {
+                        valueMissing: "Моля, въведете текущата парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      })
+                    }
+                  />
+                </div>
+              </label>
+              <label className="field-label">
+                Нова парола
+                <div className="input-wrap">
+                  <LockKeyhole size={17} />
+                  <input
+                    type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
+                    placeholder="Поне 12 символа"
+                    value={newPassword}
+                    onChange={(event) => {
+                      setNewPassword(event.target.value);
+                      syncBgPasswordValidity(event, {
+                        valueMissing: "Моля, въведете нова парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      });
+                    }}
+                    onInvalid={(event) =>
+                      setBgValidity(event, {
+                        valueMissing: "Моля, въведете нова парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      })
+                    }
+                  />
+                </div>
+              </label>
+              <label className="field-label">
+                Потвърдете новата парола
+                <div className="input-wrap">
+                  <LockKeyhole size={17} />
+                  <input
+                    type="password"
+                    required
+                    minLength={12}
+                    autoComplete="new-password"
+                    placeholder="Повторете новата парола"
+                    value={confirmPassword}
+                    onChange={(event) => {
+                      setConfirmPassword(event.target.value);
+                      syncBgPasswordValidity(event, {
+                        valueMissing: "Моля, потвърдете новата парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      });
+                    }}
+                    onInvalid={(event) =>
+                      setBgValidity(event, {
+                        valueMissing: "Моля, потвърдете новата парола.",
+                        tooShort: "Паролата трябва да е поне 12 символа.",
+                      })
+                    }
+                  />
+                </div>
+              </label>
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={passwordBusy}
+              >
+                {passwordBusy ? "Запазване..." : "Смени паролата"}
+              </button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <main className="admin-main">
         <div className="admin-intro">
@@ -460,8 +642,8 @@ export function AdminDashboard() {
 
           <div className="admin-stat">
             <BookOpen size={20} />
-            <strong>{items.length}</strong>
-            <span>публикувани задачи</span>
+            <strong>{activeItems.length}</strong>
+            <span>активни задачи</span>
           </div>
         </div>
 
@@ -491,7 +673,15 @@ export function AdminDashboard() {
                 <input
                   required
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    clearBgValidity(e);
+                    setTitle(e.target.value);
+                  }}
+                  onInvalid={(e) =>
+                    setBgValidity(e, {
+                      valueMissing: "Моля, въведете заглавие.",
+                    })
+                  }
                   placeholder="Например: Упражнения от урок 5"
                 />
               </label>
@@ -521,9 +711,6 @@ export function AdminDashboard() {
                               <Icon
                                 size={17}
                                 className="subject-select-icon"
-                                style={{
-                                  color: selectedSubject.color,
-                                }}
                               />
                             );
                           })()}
@@ -577,7 +764,6 @@ export function AdminDashboard() {
                                 <Icon
                                   size={17}
                                   className="subject-select-icon"
-                                  style={{ color: subject.color }}
                                 />
 
                                 <span>{subject.name}</span>
@@ -636,24 +822,30 @@ export function AdminDashboard() {
                   required
                   rows={5}
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
+                  onChange={(e) => {
+                    clearBgValidity(e);
+                    setContent(e.target.value);
+                  }}
+                  onInvalid={(e) =>
+                    setBgValidity(e, {
+                      valueMissing: "Моля, въведете описание на домашната.",
+                    })
+                  }
                   placeholder="Опишете задачите, страниците или упражненията..."
                 />
               </label>
 
-              <label className="field-label">
+              <div className="field-label">
                 Краен срок
-                <div className="input-wrap">
-                  <CalendarDays size={17} />
-                  <input
-                    required
-                    type="datetime-local"
-                    value={dueAt}
-                    onChange={(e) => setDueAt(e.target.value)}
-                    min={formatSofiaLocal(new Date())}
-                  />
-                </div>
-              </label>
+                <DeadlinePicker
+                  required
+                  value={dueAt}
+                  onChange={setDueAt}
+                  {...(!editingId
+                    ? { min: formatSofiaLocal(new Date()) }
+                    : {})}
+                />
+              </div>
 
               <button
                 className="primary-button"
@@ -697,37 +889,59 @@ export function AdminDashboard() {
               </span>
               <div>
                 <h2>Публикувани домашни</h2>
-                <p>Последните добавени задачи.</p>
+                <p>Управлявайте активните и архивираните задачи.</p>
               </div>
             </div>
 
+            <div className="admin-list-tabs" role="tablist" aria-label="Списък с домашни">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={listTab === "active"}
+                className={`admin-list-tab ${listTab === "active" ? "selected" : ""}`}
+                onClick={() => {
+                  setListTab("active");
+                  setListPage(1);
+                }}
+              >
+                Активни
+                <span>{activeItems.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={listTab === "archived"}
+                className={`admin-list-tab ${listTab === "archived" ? "selected" : ""}`}
+                onClick={() => {
+                  setListTab("archived");
+                  setListPage(1);
+                }}
+              >
+                Архив
+                <span>{archivedItems.length}</span>
+              </button>
+            </div>
+
             <div className="admin-homework-list">
-              {items.length === 0 ? (
+              {visibleItems.length === 0 ? (
                 <div className="admin-empty">
-                  Все още няма публикувани домашни.
+                  {listTab === "active"
+                    ? "Все още няма публикувани домашни."
+                    : "Архивът е празен."}
                 </div>
               ) : (
-                items.map((item) => {
+                pagedItems.map((item) => {
                   const Icon = getSubjectIcon(item.subject.name);
+                  const isArchived = Boolean(item.archivedAt);
 
                   return (
                     <article
-                      className="admin-homework"
+                      className={`admin-homework ${isArchived ? "archived" : ""}`}
                       key={item.id}
                     >
                       <div className="admin-homework-main">
-                        <span
-                          className="subject-tag"
-                          style={
-                            {
-                              "--subject-color": item.subject.color,
-                            } as CSSProperties
-                          }
-                        >
-                          <Icon
-                            size={14}
-                            style={{ color: item.subject.color }}
-                          />
+                        <span className="subject-tag">
+                          <Icon size={14} className="subject-tag-icon" />
                           {item.subject.name}
                         </span>
 
@@ -746,12 +960,26 @@ export function AdminDashboard() {
                       </div>
 
                       <div className="admin-item-actions">
+                        {!isArchived && (
+                          <button
+                            className="edit-button"
+                            title="Редактирай"
+                            onClick={() => editHomework(item)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
+
                         <button
-                          className="edit-button"
-                          title="Редактирай"
-                          onClick={() => editHomework(item)}
+                          className="archive-button"
+                          title={isArchived ? "Възстанови" : "Архивирай"}
+                          onClick={() => void setArchived(item.id, !isArchived)}
                         >
-                          <Pencil size={15} />
+                          {isArchived ? (
+                            <ArchiveRestore size={15} />
+                          ) : (
+                            <Archive size={15} />
+                          )}
                         </button>
 
                         <button
@@ -767,6 +995,36 @@ export function AdminDashboard() {
                 })
               )}
             </div>
+
+            {visibleItems.length > ADMIN_PAGE_SIZE && (
+              <div className="admin-pagination">
+                <button
+                  type="button"
+                  className="admin-page-button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setListPage((page) => Math.max(1, page - 1))}
+                  aria-label="Предишна страница"
+                >
+                  <ChevronLeft size={16} />
+                  Назад
+                </button>
+                <span className="admin-page-status">
+                  {currentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="admin-page-button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() =>
+                    setListPage((page) => Math.min(totalPages, page + 1))
+                  }
+                  aria-label="Следваща страница"
+                >
+                  Напред
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
 
             {subjects.length > 0 && (
               <div className="admin-subject-section">
@@ -786,7 +1044,15 @@ export function AdminDashboard() {
                             <input
                               aria-label={`Ново име за ${subject.name}`}
                               value={editingSubjectName}
-                              onChange={(event) => setEditingSubjectName(event.target.value)}
+                              onChange={(event) => {
+                                clearBgValidity(event);
+                                setEditingSubjectName(event.target.value);
+                              }}
+                              onInvalid={(event) =>
+                                setBgValidity(event, {
+                                  valueMissing: "Моля, въведете име на предмета.",
+                                })
+                              }
                               maxLength={80}
                               required
                               autoFocus
@@ -812,12 +1078,9 @@ export function AdminDashboard() {
                         </form>
                       ) : (
                         <div className="subject-display">
-                          <span
-                            className="subject-color-preview"
-                            style={{ backgroundColor: subject.color }}
-                            aria-hidden="true"
-                          />
-                          <span>{subject.name}</span>
+                          <span className="subject-display-name">
+                            {subject.name}
+                          </span>
                           <button
                             type="button"
                             title={`Редактирай ${subject.name}`}

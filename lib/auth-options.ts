@@ -1,18 +1,14 @@
-
 import type { BetterAuthOptions } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { assertProductionAuthEnv } from "@/lib/auth-env";
 import { prisma } from "@/lib/prisma";
 
 export function createAuthOptions(
   disableSignUp = true
 ): BetterAuthOptions {
-  const appUrl = process.env.BETTER_AUTH_URL;
+  assertProductionAuthEnv();
 
-  if (process.env.NODE_ENV === "production" && !appUrl) {
-    throw new Error(
-      "BETTER_AUTH_URL must be configured in production."
-    );
-  }
+  const appUrl = process.env.BETTER_AUTH_URL;
 
   return {
     database: prismaAdapter(prisma, { provider: "postgresql" }),
@@ -59,6 +55,10 @@ export function createAuthOptions(
       customRules: {
         "/sign-in/email": {
           window: 60,
+          max: 5,
+        },
+        "/change-password": {
+          window: 60 * 15,
           max: 5,
         },
       },

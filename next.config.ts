@@ -1,4 +1,3 @@
-
 import type { NextConfig } from "next";
 
 const productionUrl = process.env.BETTER_AUTH_URL;
@@ -7,6 +6,7 @@ const isProduction = process.env.NODE_ENV === "production";
 const isHttpsProduction =
   isProduction && productionUrl?.startsWith("https://");
 
+// CSP is set in middleware.ts (nonce-based). Other hardened headers stay here.
 const securityHeaders = [
   {
     key: "X-Content-Type-Options",
@@ -27,24 +27,6 @@ const securityHeaders = [
   {
     key: "X-DNS-Prefetch-Control",
     value: "on",
-  },
-  {
-    key: isProduction
-      ? "Content-Security-Policy"
-      : "Content-Security-Policy-Report-Only",
-    value: [
-      "default-src 'self'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'none'",
-      "object-src 'none'",
-      `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: blob:",
-      "font-src 'self' data: https://fonts.gstatic.com",
-      "connect-src 'self'",
-      "manifest-src 'self'",
-    ].join("; "),
   },
 ];
 

@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+package-lock.json
+yarn.lock
 
 # Next.js
 .next/
@@ -14,14 +16,26 @@ out/
 
 # Logs
 *.log
+pnpm-debug.log*
+security-audit-report.txt
 
 # OS
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Generated Prisma Client
 /generated/prisma/
+/generated/
 
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Tests / coverage
+coverage/
+.vitest/
+
+# Local tooling caches
+.turbo/
+.eslintcache

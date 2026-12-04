@@ -1,4 +1,4 @@
-
+import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { prisma } from "../lib/prisma";
 import { createAuthOptions } from "../lib/auth-options";

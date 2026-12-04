@@ -10,9 +10,14 @@ import {
   verifyRequestOrigin,
 } from "@/lib/api-utils";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const wantsAdminScope = searchParams.get("scope") === "admin";
+    const isAdmin = wantsAdminScope ? await isAdminRequest() : false;
+
     const homeworks = await prisma.homework.findMany({
+      where: isAdmin ? undefined : { archivedAt: null },
       include: { subject: true },
       orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }],
     });
