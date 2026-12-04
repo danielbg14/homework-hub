@@ -136,21 +136,22 @@ export function HomeworkBoard() {
     };
   }, []);
 
-  const counts = useMemo(
-    () => ({
+  const counts = useMemo(() => {
+    const now = new Date(clock);
+
+    return {
       all: items.length,
       today: items.filter(
         (item) =>
-          new Date(item.dueAt).toDateString() === new Date().toDateString() &&
+          new Date(item.dueAt).toDateString() === now.toDateString() &&
           statusOf(item.dueAt) !== "overdue"
       ).length,
       upcoming: items.filter((item) => statusOf(item.dueAt) !== "overdue")
         .length,
       overdue: items.filter((item) => statusOf(item.dueAt) === "overdue")
         .length,
-    }),
-    [items, clock]
-  );
+    };
+  }, [items, clock]);
 
   const filtered = items.filter((item) => {
     const status = statusOf(item.dueAt);
