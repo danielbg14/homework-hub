@@ -1,29 +1,21 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Caveat, DM_Sans, Playfair_Display } from "next/font/google";
+
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "@fontsource/dm-sans/600.css";
+import "@fontsource/dm-sans/700.css";
+import "@fontsource/playfair-display/500.css";
+import "@fontsource/playfair-display/600.css";
+import "@fontsource/playfair-display/700.css";
+import "@fontsource/playfair-display/500-italic.css";
+import "@fontsource/playfair-display/600-italic.css";
+import "@fontsource/playfair-display/700-italic.css";
+import "@fontsource/caveat/500.css";
+import "@fontsource/caveat/600.css";
+import "@fontsource/caveat/700.css";
+
 import "./globals.css";
-
-const dmSans = DM_Sans({
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const playfair = Playfair_Display({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
-  display: "swap",
-});
-
-const caveat = Caveat({
-  subsets: ["latin", "latin-ext"],
-  weight: ["500", "600", "700"],
-  variable: "--font-hand",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Тетрадка — домашни работи",
@@ -39,10 +31,7 @@ export default async function RootLayout({
   await headers();
 
   return (
-    <html
-      lang="bg"
-      className={`${dmSans.variable} ${playfair.variable} ${caveat.variable}`}
-    >
+    <html lang="bg">
       <body>{children}</body>
     </html>
   );

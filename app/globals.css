@@ -2,6 +2,11 @@
    DESIGN SYSTEM - CSS CUSTOM PROPERTIES
    ========================================= */
 :root {
+  /* Fonts (self-hosted via @fontsource — no Google fetch at build time) */
+  --font-sans: "DM Sans";
+  --font-display: "Playfair Display";
+  --font-hand: "Caveat";
+
   /* Colors */
   --paper: #f7f3e9;
   --paper-deep: #eee7d8;

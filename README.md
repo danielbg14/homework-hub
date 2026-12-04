@@ -83,7 +83,7 @@ GitHub Actions (`.github/workflows/ci.yml`) пуска `lint`, `test` и `build`
 - Seed скриптът създава един администратор; не публикувайте `.env` и не качвайте тайни в GitHub.
 - Учениците имат само публичен read access.
 - За production задайте силна парола (поне 12 символа) и дълъг случаен Better Auth secret.
-- Шрифтовете се зареждат през `next/font` (без външен Google Fonts домейн в CSP).
+- Шрифтовете са self-hosted чрез `@fontsource` (без Google fetch при build/CI).
 - Production CSP е nonce-базирана за скриптове (`middleware.ts`); `style-src` все още допуска `'unsafe-inline'` заради CSS съвместимост. В development CSP е Report-Only.
 - Смяната на парола е rate-limited (5 / 15 мин) и се логва в `password_change_log`.
 
